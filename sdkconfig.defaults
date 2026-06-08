@@ -1,0 +1,142 @@
+# sdkconfig.defaults
+# =============================================================================
+# Pre-configured Kconfig values for the DID/VC stack project.
+#
+# TOOLCHAIN : ESP-IDF v5.5.4
+# TARGET    : ESP32-WROOM-32E
+# HOST OS   : Windows 10 (64-bit)
+# WORKFLOW  : ESP-IDF Command Prompt  (idf.py commands)
+#
+# USAGE
+# ------
+# Applied automatically each run: idf.py build
+# Do NOT pass it manually -- ESP-IDF reads it before generating sdkconfig.
+#
+# NEVER commit the generated "sdkconfig" to version control.
+# Commit THIS file (sdkconfig.defaults) instead.
+#
+# TO CHANGE SETTINGS INTERACTIVELY
+# ----------------------------------
+# Open the ESP-IDF Command Prompt (Start -> "ESP-IDF v5.5.4 CMD"):
+#   cd /d C:\path\to\did_vc_cmdprompt
+#   idf.py menuconfig
+# Use arrow keys, Space to toggle, Q to quit and save.
+#
+# TO RESET TO A CLEAN STATE
+# --------------------------
+#   idf.py fullclean    <- deletes build\ and sdkconfig
+#   idf.py build        <- re-applies sdkconfig.defaults from scratch
+# =============================================================================
+
+# ---- Target chip ------------------------------------------------------------
+CONFIG_IDF_TARGET="esp32"
+CONFIG_IDF_TARGET_ESP32=y
+
+# =============================================================================
+# mbedTLS -- enable only what this library needs.
+# menuconfig path: Component config -> mbedTLS
+# mbedTLS is bundled with ESP-IDF 5.5.4 -- no separate download needed.
+# =============================================================================
+
+
+# SHA-256 (sd_jwt.c disclosure hashing) and SHA-512 (ed25519_impl.c uses
+# mbedtls_sha512() which IS available in mbedTLS 3.6.x)
+# Note: MBEDTLS_ECDSA_C / MBEDTLS_EDDSA_C are NOT set because:
+#   - The self-contained ed25519_impl.c does not use mbedTLS EdDSA
+#   - MBEDTLS_PK_EDDSA does not exist in mbedTLS 3.6.3 (ESP-IDF 5.5.4)
+CONFIG_MBEDTLS_SHA256_C=y
+CONFIG_MBEDTLS_SHA512_C=y
+
+# DRBG + entropy (did_generate() key generation)
+# Entropy on ESP32 reads from the hardware TRNG (0x3FF75144).
+CONFIG_MBEDTLS_CTR_DRBG_C=y
+CONFIG_MBEDTLS_ENTROPY_C=y
+
+# MPI -- 512 bytes gives 4096-bit max; sufficient for Ed25519 with margin.
+CONFIG_MBEDTLS_MPI_MAX_SIZE=512
+
+# Disable unused algorithms (~30 KB flash saving)
+CONFIG_MBEDTLS_RC4_DISABLED=y
+CONFIG_MBEDTLS_DES_C=n
+CONFIG_MBEDTLS_BLOWFISH_C=n
+CONFIG_MBEDTLS_XTEA_C=n
+CONFIG_MBEDTLS_MD5_C=n
+CONFIG_MBEDTLS_SHA1_C=n
+
+# =============================================================================
+# libcoap -- install with: idf.py add-dependency "espressif/coap^4.3.4"
+# menuconfig path: Component config -> CoAP Configuration
+# =============================================================================
+CONFIG_COAP_CLIENT_SUPPORT=y       # coap_ace_request_vc()
+CONFIG_COAP_SERVER_SUPPORT=y       # coap_ace_serve_vc()
+CONFIG_COAP_MBEDTLS_PSK=y         # PSK for optional DTLS
+CONFIG_COAP_LOG_DEFAULT_LEVEL=0  # silence libcoap internal logs entirely    # WARN; set 4 for DEBUG
+
+# =============================================================================
+# System settings
+# =============================================================================
+
+# Main task stack -- 8192 B needed for mbedTLS + SD-JWT stack buffers.
+# Increase to 12288 if "stack overflow" appears in idf.py monitor.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=24576
+
+# Hardware RNG -- always enabled on ESP32-WROOM-32E.
+CONFIG_ESP_SYSTEM_RNG_HARDWARE=y
+
+# =============================================================================
+# Logging  (idf.py monitor shows these messages at 115200 baud)
+# =============================================================================
+# Level 3 = INFO: shows ESP_LOGI -- good for development.
+# Level 2 = WARN: quieter -- use for production.
+# Level 4 = DEBUG: very verbose -- use for diagnosing libcoap/mbedTLS.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_DEFAULT_LEVEL=3
+CONFIG_LOG_MAXIMUM_LEVEL=4
+
+# =============================================================================
+# FreeRTOS -- 1000 Hz for 1 ms vTaskDelay resolution in main.c
+# =============================================================================
+CONFIG_FREERTOS_HZ=1000
+
+# =============================================================================
+# Flash layout -- must match the module (ESP32-WROOM-32E = 4 MB)
+# Verify:  idf.py -p COMx flash-info
+# =============================================================================
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# 921600 baud for flash. If CRC errors occur, reduce to 460800:
+#   idf.py -p COMx -b 460800 flash
+CONFIG_ESPTOOLPY_BAUD_921600B=y
+CONFIG_ESPTOOLPY_BAUD=921600
+
+# =============================================================================
+# WiFi -- optional, needed only for real network CoAP tests.
+# The loopback test in main.c works without WiFi.
+# Uncomment and fill in to test over a real network, then add
+# esp_wifi_connect() before the CoAP block in main.c.
+# =============================================================================
+# CONFIG_ESP_WIFI_SSID="TestNetworkName"
+# CONFIG_ESP_WIFI_PASSWORD="TestNetworkPassword"
+# CONFIG_ESP_WIFI_AUTH_WPA2_PSK=y
+
+# =============================================================================
+# NVS encryption -- recommended for production key storage.
+# idf.py menuconfig -> Security features -> Enable flash encryption
+# Then: idf.py fullclean && idf.py build
+# =============================================================================
+# CONFIG_NVS_ENCRYPTION=y
+
+# Increase task WDT timeout: ge_scalarmult takes ~3-4 s at O0 on ESP32
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=30
+
+# =============================================================================
+# WiFi PMF (Protected Management Frames / 802.11w) -- DISABLED
+# PMF causes SA Query disconnects during CoAP UDP exchanges because the
+# 802.11w keepalive mechanism fires during the ~12s verifier computation.
+# Disabling MFP support completely prevents pmf:1 negotiation.
+# =============================================================================
+CONFIG_ESP_WIFI_MFP_SUPPORT=n
+# Disable WPA3 SAE -- WPA3 mandates PMF, conflicting with MFP_SUPPORT=n
+CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=n
+CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
